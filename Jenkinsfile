@@ -11,20 +11,21 @@ pipeline {
         stage('Verify Java 17 toolchain') {
             steps {
                 script {
-                    def jdk17 = sh(script: '''set -eu
-                        for jdk in /home/jenkins/agent/toolcache/mcp-native-jdks/jdk-17 /usr/lib/jvm/java-17-openjdk-amd64 /opt/java/jdk-17; do
-                            if [ -x "$jdk/bin/javac" ] && "$jdk/bin/java" -version 2>&1 | grep -q 'version "17'; then
-                                printf '%s' "$jdk"
-                                exit 0
-                            fi
-                        done
-                        echo 'Java 17 JDK missing on qualified Linux worker' >&2
-                        exit 1
-                    ''', returnStdout: true).trim()
+                    def jdk17 = env.JAVA_HOME_17?.trim()
+                    if (!jdk17) { error('Qualified Linux worker is missing JAVA_HOME_17') }
                     env.JAVA_HOME = jdk17
+                    env.PATH = "${jdk17}/bin:${env.PATH}"
+                    sh '''set -eu
+                        test -x "$JAVA_HOME/bin/java"
+                        test -x "$JAVA_HOME/bin/javac"
+                        java_version=$("$JAVA_HOME/bin/java" -version 2>&1)
+                        javac_version=$("$JAVA_HOME/bin/javac" -version 2>&1)
+                        printf '%s\n%s\n' "$java_version" "$javac_version"
+                        printf '%s\n' "$java_version" | grep -Eq 'version "17([.]|")'
+                        printf '%s\n' "$javac_version" | grep -Eq '^javac 17([.]|$)'
+                    '''
                     env.GRADLE_USER_HOME = env.GRADLE_USER_HOME ?: pwd(tmp: true) + '/native-gradle-cache'
                     nstutToolCache.restore(downloads: env.GRADLE_USER_HOME)
-                    sh '"$JAVA_HOME/bin/java" -version && "$JAVA_HOME/bin/javac" -version'
                 }
             }
         }
