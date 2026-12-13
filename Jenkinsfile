@@ -1,3 +1,5 @@
+@Library('nstut-ci') _
+
 pipeline {
     agent { label 'ci-role-general && ci-os-linux && ci-size-4g' }
     options { timestamps(); disableConcurrentBuilds(); timeout(time: 45, unit: 'MINUTES') }
@@ -20,6 +22,8 @@ pipeline {
                         exit 1
                     ''', returnStdout: true).trim()
                     env.JAVA_HOME = jdk17
+                    env.GRADLE_USER_HOME = env.GRADLE_USER_HOME ?: pwd(tmp: true) + '/native-gradle-cache'
+                    nstutToolCache.restore(downloads: env.GRADLE_USER_HOME)
                     sh '"$JAVA_HOME/bin/java" -version && "$JAVA_HOME/bin/javac" -version'
                 }
             }
@@ -55,6 +59,7 @@ pipeline {
     }
     post {
         always {
+            script { nstutToolCache.save(downloads: env.GRADLE_USER_HOME) }
             archiveArtifacts artifacts: 'core/build/reports/jacoco/test/**,core/build/test-results/test/*.xml,forge/build/libs/*.jar', allowEmptyArchive: true, fingerprint: true
         }
     }
