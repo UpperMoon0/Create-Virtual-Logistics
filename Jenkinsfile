@@ -26,11 +26,13 @@ pipeline {
                     '''
                     env.GRADLE_USER_HOME = env.GRADLE_USER_HOME ?: pwd(tmp: true) + '/native-gradle-cache'
                     nstutToolCache.restore(downloads: env.GRADLE_USER_HOME)
+                    env.MOD_GRADLE_INIT = pwd(tmp: true) + '/fresh-evidence.gradle'
+                    writeFile file: env.MOD_GRADLE_INIT, text: libraryResource('minecraft-mods/fresh-evidence.gradle')
                 }
             }
         }
         stage('Java core + coverage') {
-            steps { sh 'chmod +x gradlew && ./gradlew :core:check --no-daemon --console=plain --max-workers=2' }
+            steps { sh 'chmod +x gradlew && ./gradlew :core:check --init-script "$MOD_GRADLE_INIT" --no-daemon --console=plain --max-workers=2' }
             post {
                 always {
                     junit allowEmptyResults: true, testResults: 'core/build/test-results/test/*.xml'
@@ -39,22 +41,22 @@ pipeline {
             }
         }
         stage('Forge 1.20.1 build') {
-            steps { sh './gradlew :forge:build --no-daemon --console=plain --max-workers=2' }
+            steps { sh './gradlew :forge:build --init-script "$MOD_GRADLE_INIT" --no-daemon --console=plain --max-workers=2' }
             post { success { archiveArtifacts artifacts: 'forge/build/libs/*.jar', fingerprint: true } }
         }
         stage('Native Forge GameTests (release gate)') {
             when { expression { return params.RUN_NATIVE_GAMETESTS } }
-            steps { sh './gradlew -PnativeCoverage=true :forge:runGameTestServer --no-daemon --console=plain --max-workers=1' }
+            steps { sh './gradlew -PnativeCoverage=true :forge:runGameTestServer --init-script "$MOD_GRADLE_INIT" --no-daemon --console=plain --max-workers=1' }
             post { always { archiveArtifacts artifacts: 'forge/run-gametest/logs/*.log', allowEmptyArchive: true } }
         }
         stage('Fluid Logistics 1.3.2 native coexistence') {
             when { expression { return params.RUN_NATIVE_GAMETESTS } }
-            steps { sh './gradlew -PnativeCoverage=true -PwithFluidLogistics=true :forge:runGameTestServer --no-daemon --console=plain --max-workers=1' }
+            steps { sh './gradlew -PnativeCoverage=true -PwithFluidLogistics=true :forge:runGameTestServer --init-script "$MOD_GRADLE_INIT" --no-daemon --console=plain --max-workers=1' }
             post { always { archiveArtifacts artifacts: 'forge/run-gametest-fluid/logs/*.log', allowEmptyArchive: true } }
         }
         stage('Forge adapter native coverage') {
             when { expression { return params.RUN_NATIVE_GAMETESTS } }
-            steps { sh './gradlew :forge:nativeForgeCoverageReport --no-daemon --console=plain --max-workers=1' }
+            steps { sh './gradlew :forge:nativeForgeCoverageReport --init-script "$MOD_GRADLE_INIT" --no-daemon --console=plain --max-workers=1' }
             post { always { archiveArtifacts artifacts: 'forge/build/reports/jacoco/nativeForgeCoverageReport/**,forge/build/jacoco/forge-*.exec', allowEmptyArchive: true } }
         }
     }
